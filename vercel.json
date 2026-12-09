@@ -7,7 +7,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "dot/viralyz-mysql2": false
+      "dot/viralyz-mysql2": false,
+      "dot/viralyz-studio-providers": false
     }
   }
 }

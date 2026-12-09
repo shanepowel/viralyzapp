@@ -77,6 +77,8 @@ const OPEN_STATUSES = ["pending", "generating"] as const;
 
 const HEARTBEAT_MS = 20_000;
 
+type GenerationStage = "copy" | "moderation" | "image" | "background_storage" | "composition" | "composite_storage" | "preflight" | "save";
+
 /** Marks an in-flight creative failed and returns its reserved credit. Idempotent. */
 async function failAndRefund(creativeId: string, runId?: string): Promise<boolean> {
   const failed = await prisma.creative.updateMany({
@@ -195,6 +197,7 @@ export async function processCreativeJob(creativeId: string, deps: GenerationDep
   const timeoutMs = deps.timeoutMs ?? GENERATION_TIMEOUT_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let stage: GenerationStage = "copy";
   try {
     heartbeat = setInterval(() => {
       void prisma.creative
@@ -206,7 +209,7 @@ export async function processCreativeJob(creativeId: string, deps: GenerationDep
     }, HEARTBEAT_MS);
     heartbeat.unref?.();
     await Promise.race([
-      runGeneration(creative, provider, deps, runId),
+      runGeneration(creative, provider, deps, runId, (nextStage) => { stage = nextStage; }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("generation timed out")), timeoutMs);
       }),
@@ -218,6 +221,19 @@ export async function processCreativeJob(creativeId: string, deps: GenerationDep
     });
     if (!owned || owned.runId !== runId) return;
     const timedOut = err instanceof Error && err.message === "generation timed out";
+    // Record only structured, allowlisted diagnostics. The original error may
+    // contain request URLs, prompts, account information or other secrets.
+    const message = err instanceof Error ? err.message : "";
+    const match = /^(?:Anthropic copy request failed with status|fal\.ai request failed with status|Failed to download generated image:) ([1-5]\d{2})$/.exec(message);
+    console.warn("studio_generation_failure", {
+      creativeId,
+      attempt: owned.attempts,
+      stage,
+      timedOut,
+      ...(match ? { upstreamStatus: Number(match[1]) } : {}),
+      ...(message === "Anthropic copy exceeded output limit" ? { reason: "copy_output_limit" } : {}),
+      ...(message === "Anthropic copy refused" ? { reason: "copy_refused" } : {}),
+    });
     if (timedOut && owned.attempts < GENERATION_MAX_ATTEMPTS) {
       // Release the claim so the next poll can try again. The run id no
       // longer matches, so this attempt cannot settle after the release.
@@ -239,6 +255,7 @@ async function runGeneration(
   provider: ImageProvider,
   deps: GenerationDeps,
   runId: string,
+  setStage: (stage: GenerationStage) => void,
 ): Promise<void> {
   const writeCopyFn = deps.writeCopyFn ?? writeCopy;
   const referenceStructure = (creative.reference?.structure as unknown as RefStructure | null) ?? null;
@@ -254,6 +271,7 @@ async function runGeneration(
   // text, so the prompt is screened before it reaches the image provider.
   // A blocked prompt fails the variant (and refunds) rather than
   // generating something we can't stand behind.
+  setStage("moderation");
   const moderation = moderateImagePrompt(copy.imagePrompt);
   if (!moderation.ok) {
     throw new Error(`Image prompt blocked: ${moderation.reason}`);
@@ -262,12 +280,14 @@ async function runGeneration(
   const placement = PLACEMENTS[creative.placement as Placement["id"]];
   const productImageUrls = (creative.product.imageUrls as unknown as string[]) ?? [];
 
+  setStage("image");
   const backgroundBuffer = await provider.generate({
     prompt: copy.imagePrompt,
     productImageUrl: productImageUrls[0] ?? "",
     aspect: placementToAspect(placement.id),
   });
 
+  setStage("background_storage");
   const background = await storeUpload({
     userId: creative.userId,
     contentId: creative.id,
@@ -282,6 +302,7 @@ async function runGeneration(
   // Loaded on demand: sharp is a native module, and a static import here made
   // every page that reads generation state (Studio, Creatives) fail to load
   // when the binary was missing from the function bundle.
+  setStage("composition");
   const { composeAd } = await import("@/lib/compose");
   const { image, layout } = await composeAd({
     background: backgroundBuffer,
@@ -292,6 +313,7 @@ async function runGeneration(
     brand: { colors: brandColors },
   });
 
+  setStage("composite_storage");
   const composite = await storeUpload({
     userId: creative.userId,
     contentId: `${creative.id}-composite`,
@@ -300,12 +322,14 @@ async function runGeneration(
     contentType: "image/png",
   });
 
+  setStage("preflight");
   const { factors, headline, counted, total } = await runPreflight(layout, placement, {
     headline: copy.headline,
     primaryText: copy.primaryText,
     cta: copy.cta,
   });
 
+  setStage("save");
   const finished = await prisma.creative.updateMany({
     where: { id: creative.id, runId, status: { in: [...OPEN_STATUSES] } },
     data: {
