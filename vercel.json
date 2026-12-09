@@ -4,5 +4,10 @@
       "path": "/api/cron/studio",
       "schedule": "* * * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "dot/viralyz-mysql2": false
+    }
+  }
 }
