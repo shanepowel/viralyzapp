@@ -53,7 +53,7 @@ export class FalProvider implements ImageProvider {
       body: JSON.stringify({
         prompt: input.prompt,
         image_size: aspectToImageSize(input.aspect),
-        image_url: input.productImageUrl,
+        // FLUX Schnell here generates a background from text, not from an image.
       }),
     });
     if (!res.ok) {
