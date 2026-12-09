@@ -12,6 +12,17 @@ export type Copy = {
 };
 
 const DEFAULT_MODEL = "claude-sonnet-5-5";
+const COPY_SCHEMA = {
+  type: "object",
+  properties: {
+    headline: { type: "string" },
+    primaryText: { type: "string" },
+    cta: { type: "string" },
+    imagePrompt: { type: "string" },
+  },
+  required: ["headline", "primaryText", "cta", "imagePrompt"],
+  additionalProperties: false,
+};
 
 const ANGLE_GUIDANCE: Record<Angle, string> = {
   offer: "Lead with the concrete offer or deal — price, bundle, or promotion.",
@@ -86,7 +97,13 @@ export async function writeCopy(input: WriteCopyInput): Promise<Copy> {
     },
     body: JSON.stringify({
       model: DEFAULT_MODEL,
-      max_tokens: 500,
+      max_tokens: 750,
+      // This is a short copy task; do not spend the output budget on up-front thinking.
+      thinking: { type: "between_tools" },
+      output_config: {
+        effort: "low",
+        format: { type: "json_schema", schema: COPY_SCHEMA },
+      },
       messages: [{ role: "user", content: prompt }],
     }),
   });
@@ -94,7 +111,16 @@ export async function writeCopy(input: WriteCopyInput): Promise<Copy> {
     throw new Error(`Anthropic copy request failed with status ${res.status}`);
   }
 
-  const data = (await res.json()) as { content?: Array<{ type: string; text?: string }> };
+  const data = (await res.json()) as {
+    stop_reason?: string;
+    content?: Array<{ type: string; text?: string }>;
+  };
+  if (data.stop_reason === "max_tokens") {
+    throw new Error("Anthropic copy exceeded output limit");
+  }
+  if (data.stop_reason === "refusal") {
+    throw new Error("Anthropic copy refused");
+  }
   const textBlock = data.content?.find((block) => block.type === "text")?.text;
   if (!textBlock) {
     throw new Error("Anthropic response had no text content");
