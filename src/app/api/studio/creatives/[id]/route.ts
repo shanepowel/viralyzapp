@@ -32,5 +32,8 @@ export async function GET(_req: Request, { params }: Params) {
 
   // A settled ad may have refunded its credit, so send the balance the shell should show.
   const settled = creative.status === "ready" || creative.status === "failed";
-  return NextResponse.json(settled ? { creative, balance: await balance(auth.session.userId) } : { creative });
+  if (!settled) return NextResponse.json({ creative });
+  const balanceAt = Date.now();
+  const latest = await balance(auth.session.userId).catch(() => undefined);
+  return NextResponse.json({ creative, balance: latest, balanceAt });
 }

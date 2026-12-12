@@ -179,7 +179,7 @@ export function StudioView({
     };
   }, [initialReferenceId]);
 
-  const { poll: pollCreative, pollError } = useCreativePolling((creative) =>
+  const { poll: pollCreative, stop: stopPolling, pollError } = useCreativePolling((creative) =>
     setCreatives((prev) => (creative.id in prev ? { ...prev, [creative.id]: creative } : prev)),
   );
 
@@ -216,7 +216,7 @@ export function StudioView({
       });
       const data = await res.json();
       if (!res.ok) return { error: describeError(data.error) };
-      announceBalance(data.balance);
+      announceBalance(data.balance, data.balanceAt);
       return { ids: data.creativeIds as string[] };
     } catch {
       return { error: "Could not start the batch." };
@@ -245,6 +245,7 @@ export function StudioView({
 
     if (made.length > 0) {
       // A new batch replaces what is on the desk; the old ads stay in Creatives.
+      stopPolling(order);
       setOrder(made.map((c) => c.id));
       setCreatives(Object.fromEntries(made.map((c) => [c.id, c])));
       setSelectedId(made[0].id);

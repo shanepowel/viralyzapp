@@ -102,5 +102,9 @@ export async function POST(req: Request) {
     }
   }
 
-  return NextResponse.json({ creativeIds, balance: await balance(auth.session.userId) });
+  // The batch has started and credits are reserved: a failed balance read must not turn
+  // that into an error response, or the client would retry and spend again.
+  const balanceAt = Date.now();
+  const latest = await balance(auth.session.userId).catch(() => undefined);
+  return NextResponse.json({ creativeIds, balance: latest, balanceAt });
 }

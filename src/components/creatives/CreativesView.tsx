@@ -100,7 +100,7 @@ export function CreativesView({
         );
         return;
       }
-      announceBalance(data.balance);
+      announceBalance(data.balance, data.balanceAt);
       const [newId] = data.creativeIds as string[];
       setCreatives((prev) => [
         {
