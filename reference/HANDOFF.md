@@ -124,4 +124,4 @@ No external image assets — thumbnails are gradient placeholders (swap for real
 
 ## Files
 - `reference/Viralyz App.dc.html` — the interactive design reference (open in any browser; toggle button bottom-right switches Dashboard ⇄ Score Results)
-- `BACKEND.md` — suggested data model, API endpoints, and computation notes for the features this UI implies
+- `docs/archive/creator-backend-spec.md` (was `BACKEND.md`) — retired creator-product data model, API endpoints, and computation notes for the features this UI implies

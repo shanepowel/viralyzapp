@@ -23,14 +23,19 @@ export type SessionPayload = {
   iat: number;
 };
 
-const DEFAULT_DEV_SECRET = "viralyz-dev-session-secret-change-me";
+export const DEFAULT_DEV_SECRET = "viralyz-dev-session-secret-change-me";
+
+/** The configured signing secret, if any. OAUTH_STATE_SECRET is accepted for older deployments. */
+export function configuredSessionSecret(): string | undefined {
+  return process.env.SESSION_SECRET?.trim() || process.env.OAUTH_STATE_SECRET?.trim() || undefined;
+}
 
 /**
  * Session signing secret. Falls back to a well-known dev value outside production;
  * `assertProductionSecrets()` makes that fatal in production.
  */
 export function sessionSecret(): string {
-  const secret = process.env.SESSION_SECRET?.trim() || process.env.OAUTH_STATE_SECRET?.trim();
+  const secret = configuredSessionSecret();
   if (secret) return secret;
   if (process.env.NODE_ENV === "production") {
     throw new Error(

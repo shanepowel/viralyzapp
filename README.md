@@ -1,110 +1,74 @@
 # Viralyz App
 
-Creator scoring product — shippable beta for real testing. Signal design system, auth-gated multi-user app, upload → score → fix → schedule loop.
+Seller Creative Studio: sellers confirm their brand and products, pick a reference ad, and get batches of ready-to-post ad creatives, each with a pre-flight check. Results imports close the loop by comparing those checks with real impressions and clicks.
 
 ## Stack
 
-- **Next.js** (App Router) + TypeScript + Tailwind CSS v4
-- **Prisma 7** + Postgres (Neon)
-- Auth: email/password **or** Clerk SSO (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` + `CLERK_SECRET_KEY`)
-- Access: invite-only signup by default (`INVITE_ONLY=true`) + waitlist + admin invites
-- Email: Resend for invites / password reset (console mock when unset)
-- Scoring: local heuristic **or** external ML via `SCORING_SERVICE_URL`
-- Storage: local `public/uploads/` **or** S3 / MinIO
-- Jobs: in-process queue **or** BullMQ + Redis (`npm run worker`)
-- Platforms: demo connect **or** real TikTok / Instagram / YouTube OAuth
+- **Next.js 16** (App Router) + TypeScript + Tailwind CSS v4
+- **Prisma 7** + Postgres (Neon in production)
+- Auth: email/password cookie sessions **or** Clerk SSO
+- Access: invite-only signup (`INVITE_ONLY`), waitlist and admin invites
+- Copy: Anthropic (`ANTHROPIC_API_KEY`). Images: fal.ai (`FAL_KEY`)
+- Storage: S3, then Vercel Blob, then Postgres in production, else `public/uploads/`
+- Jobs: resumed inline and by `/api/cron/studio`, **or** BullMQ + Redis (`npm run worker`)
+- Email: Resend (console mock when unset)
 
 ## Quick start
 
 ```bash
-cp .env.example .env
+cp .env.example .env      # set DATABASE_URL and SESSION_SECRET (32+ characters)
 npm install
 npx prisma migrate deploy
-npm run db:seed
+npm run db:seed           # admin, demo seller and tester accounts; prints any generated password
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for the marketing landing, or [http://localhost:3000/login](http://localhost:3000/login) to sign in.
+Open [http://localhost:3000/login](http://localhost:3000/login). Set `DEMO_LOGIN=true` for a one-click sign-in as the seeded demo seller, which has a brand, references, creatives and a results import, so every screen works without API keys.
 
-Auth API (canonical production path):
+## Screens
 
-- `POST /api/login` — sign in
-- `POST /api/signup` — create account
-- `POST /api/logout` — clear session
+| Route | What it does |
+|-------|--------------|
+| `/brand` | Import a brand from a store URL, confirm colours, voice and product |
+| `/discover` | Browse reference ads (Meta Ad Library, samples, your own uploads) |
+| `/studio` | Brief a batch (product, reference, angles, placements) and review the proofs |
+| `/creatives` | Every ad made, filtered by placement and check verdict; rewrite wording, export |
+| `/results` | Import a performance CSV and see how the checks lined up with real clicks |
+| `/account`, `/admin` | Account settings; invites, roles and credits for admins |
 
-(`/api/auth/*` aliases remain for compatibility.)
+## API
 
-### Tester accounts
+All routes need a session except auth, waitlist, health and cron.
 
-| Email | Password | Notes |
-|-------|----------|--------|
-| `maya@viralyz.com` | `demo1234` | Admin, seeded demo library, unlimited scores |
-| `tester@viralyz.com` | `tester1234` | Credits plan (10 scores) |
-
-Seed also creates sample invites: `VLZDEMO1` … `VLZDEMO5`.
-
-**Create account** on `/login` requires an invite code while `INVITE_ONLY=true` (default). No code? `/waitlist`. Admins manage invites/credits at `/admin`.
-
-### Clerk SSO
-
-1. Create a Clerk application and set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` + `CLERK_SECRET_KEY`.
-2. Allow redirect URLs for `{NEXT_PUBLIC_APP_URL}/login` and `/score`.
-3. Existing email users are linked on first SSO sign-in. New SSO users in invite-only mode claim a code at `/claim-invite`.
-
-### Core flows
-
-1. Sign in → Dashboard  
-2. **Score content** (`/score`) → upload or paste link → poll job → Score Results  
-3. Apply a fix → re-score (uses a credit on credits plan)  
-4. Schedule for 6pm → Calendar / Library  
-5. Create tools: Hook Lab, Script Doctor, Thumbnails, Captions  
-6. Grow: Calendar, Trends, Competitors  
-7. Earn: Media Kit, public `/kit/[handle]`, Engage, Analytics  
-8. **Connect platform** → real OAuth when env vars set, otherwise demo connect  
+- Auth: `POST /api/login`, `/api/signup`, `/api/logout`, `/api/password-reset`, `/api/password-reset/confirm`, `/api/claim-invite`
+- Brand: `GET|POST /api/brand`, `POST /api/brand/import`
+- References: `/api/references`, `/api/references/[id]`, `/api/references/upload`, `/api/references/sample`
+- Studio: `POST /api/studio/generate`, `GET /api/studio/creatives/[id]`, `.../download`, `POST .../fix` (rate limited)
+- Results: `POST /api/results/import`, `GET /api/results/calibration`
+- Admin: `/api/admin/{accounts,credits,invites,roles,waitlist}`
+- Ops: `GET /api/health` (which backends are active), `GET /api/cron/studio` (Vercel cron, `CRON_SECRET`)
 
 ## Production adapters
 
-All adapters fall back to local implementations when env vars are empty. Check active backends:
+Every adapter falls back to a local implementation when its env vars are empty. `curl http://localhost:3000/api/health` shows which are active. See `.env.example` for the full list.
 
-```bash
-curl http://localhost:3000/api/health
-```
-
-| Concern | Env | Local default | Production |
-|---------|-----|---------------|------------|
-| **SSO** | `NEXT_PUBLIC_CLERK_*` / `CLERK_SECRET_KEY` | Email/password cookies | Clerk Google/SSO |
-| **Invites** | `INVITE_ONLY`, `ADMIN_EMAILS` | Invite-only on | Admin `/admin` + waitlist |
-| **Email** | `RESEND_API_KEY`, `RESEND_FROM` | Console mock | Resend |
-| **Queue** | `REDIS_URL` | Inline `setTimeout` | BullMQ — run `npm run worker` |
-| **Storage** | `S3_*` | `public/uploads/` | S3-compatible (AWS / MinIO) |
-| **Scoring** | `SCORING_SERVICE_URL` | `src/lib/scorer.ts` | `POST /v1/score` ML service |
-| **OAuth** | `TIKTOK_*` / `INSTAGRAM_*` / `YOUTUBE_*` | Demo Platform rows | Auth code + token storage |
+| Concern | Env | Local default |
+|---------|-----|---------------|
+| SSO | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Email/password cookies |
+| Invites | `INVITE_ONLY`, `ADMIN_EMAILS`, `SUPER_ADMIN_EMAILS` | Invite-only on |
+| Email | `RESEND_API_KEY`, `RESEND_FROM` | Console mock |
+| Queue | `REDIS_URL` | Inline, resumed on read and by cron |
+| Storage | `S3_*` or `BLOB_READ_WRITE_TOKEN` | `public/uploads/` |
+| Copy | `ANTHROPIC_API_KEY` | Studio switched off |
+| Images | `FAL_KEY`, `IMAGE_PROVIDER` | Studio switched off |
+| Discover ingest | `META_AD_LIBRARY_TOKEN` | Samples and uploads only |
 
 ### Local services (optional)
 
 ```bash
 docker compose up -d   # Postgres, Redis, MinIO
-npm run worker         # process score jobs from Redis
+npm run worker         # Studio and Meta ingest jobs from Redis
 ```
-
-MinIO example env (after compose):
-
-```
-S3_BUCKET=viralyz
-S3_ENDPOINT=http://localhost:9000
-S3_ACCESS_KEY=viralyz
-S3_SECRET_KEY=viralyzsecret
-S3_PUBLIC_URL=http://localhost:9000/viralyz
-REDIS_URL=redis://localhost:6379
-```
-
-OAuth redirect URIs to register with each provider:
-
-- `{NEXT_PUBLIC_APP_URL}/api/platforms/oauth/tiktok/callback`
-- `{NEXT_PUBLIC_APP_URL}/api/platforms/oauth/instagram/callback`
-- `{NEXT_PUBLIC_APP_URL}/api/platforms/oauth/youtube/callback`
-
-External scorer contract: `POST {SCORING_SERVICE_URL}/v1/score` with `ScoreInput` JSON → `ScoreOutput` JSON (optional `Authorization: Bearer {SCORING_SERVICE_TOKEN}`).
 
 ## Environments
 
@@ -116,18 +80,21 @@ External scorer contract: `POST {SCORING_SERVICE_URL}/v1/score` with `ScoreInput
 
 ## Docs
 
-- `BACKEND.md` — entities, APIs, honesty layer  
-- `reference/HANDOFF.md` — design tokens  
-- `reference/Viralyz App.dc.html` — design reference  
+- `docs/superpowers/` — the Seller Creative Studio spec, build plan and handoff
+- `reference/HANDOFF.md` — design tokens
+- `docs/archive/creator-backend-spec.md` — the retired creator-product backend spec, kept for history
 
 ## Scripts
 
 | Script | Purpose |
 |--------|---------|
 | `npm run dev` | Dev server |
-| `npm run build` | Prisma generate + production build |
-| `npm run worker` | BullMQ score worker (requires `REDIS_URL`) |
+| `npm run build` | Prisma generate, `migrate deploy`, production build |
+| `npm run check` | Type check, lint (no warnings) and tests |
+| `npm test` | Tests only (need a real Postgres) |
+| `npm run worker` | BullMQ Studio and ingest worker (requires `REDIS_URL`) |
+| `npm run ingest:meta` | One-off Meta Ad Library ingest |
 | `npm run db:migrate` | Migrations |
-| `npm run db:seed` | Maya + tester seed |
+| `npm run db:seed` | Admin, demo seller and tester seed (refuses in production) |
 | `npm run db:reset` | Reset DB + seed |
 | `npm run lint` | ESLint |

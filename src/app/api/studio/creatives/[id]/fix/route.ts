@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireApiSession } from "@/lib/api";
 import { rewriteWording, undoRewrite, type FixError } from "@/lib/fix";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -28,6 +29,17 @@ export async function POST(req: Request, { params }: Params) {
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+
+  // A rewrite calls the copy model and spends no credit, so cap how often it can run.
+  if (parsed.data.action === "rewrite") {
+    const limit = await rateLimit({ key: `studio-fix:${auth.session.userId}`, limit: 10, windowSec: 60 });
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: "rate_limited" },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+      );
+    }
+  }
 
   const { id } = await params;
   let result: Awaited<ReturnType<typeof rewriteWording>>;

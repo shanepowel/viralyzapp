@@ -8,6 +8,7 @@ import { buttonClasses } from "@/components/ui/Button";
 import { Logo } from "@/components/ui/Logo";
 import { ThemeSwitch } from "@/components/ui/ThemeSwitch";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { useLiveBalance } from "@/components/shell/liveBalance";
 
 type Props = {
   children: ReactNode;
@@ -45,7 +46,7 @@ function initials(name: string) {
 
 export function AppShell({
   children,
-  userName = "Creator",
+  userName = "Seller",
   plan,
   balance,
   isAdmin = false,
@@ -94,8 +95,9 @@ export function AppShell({
   }
 
   const unlimited = plan === "unlimited";
-  const creditCount = unlimited ? "Unlimited" : String(balance ?? 0);
-  const creditLabel = unlimited ? "Unlimited credits" : `${balance ?? 0} credits`;
+  const credits = useLiveBalance(balance) ?? 0;
+  const creditCount = unlimited ? "Unlimited" : String(credits);
+  const creditLabel = unlimited ? "Unlimited credits" : `${credits} credits`;
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const secondary = isAdmin ? [account, admin] : [account];
   const moreActive = isActive("/results") || isActive("/account") || isActive("/admin");

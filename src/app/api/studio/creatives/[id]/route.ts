@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiSession } from "@/lib/api";
 import { continueCreative } from "@/lib/generation";
+import { balance } from "@/lib/credits";
 import { prisma } from "@/lib/prisma";
 import { scheduleCreative } from "@/lib/schedule-creative";
 
@@ -29,5 +30,10 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ creative });
+  // A settled ad may have refunded its credit, so send the balance the shell should show.
+  const settled = creative.status === "ready" || creative.status === "failed";
+  if (!settled) return NextResponse.json({ creative });
+  const balanceAt = Date.now();
+  const latest = await balance(auth.session.userId).catch(() => undefined);
+  return NextResponse.json({ creative, balance: latest, balanceAt });
 }

@@ -192,7 +192,7 @@ export function readProof(creative: CreativeDTO): Proof {
   };
 
   let verdict: Proof["verdict"];
-  if (creative.status === "pending" || creative.status === "generating") verdict = "checking";
+  if (isOpen(creative.status)) verdict = "checking";
   else if (creative.status === "failed") verdict = "failed";
   else if (marks.some((m) => m.blocking)) verdict = "blocked";
   else if (marks.length > 0) verdict = "fix";
@@ -259,6 +259,11 @@ export function toCreativeDTO(raw: RawCreative): CreativeDTO {
   };
 }
 
+/** An ad still being made: the server has not settled it as ready or failed. */
+export function isOpen(status: string): boolean {
+  return status === "pending" || status === "generating";
+}
+
 export type FixAction = "rewrite" | "undo";
 
 const FIX_ERRORS: Record<string, string> = {
@@ -268,6 +273,7 @@ const FIX_ERRORS: Record<string, string> = {
   unavailable: "Rewriting is switched off: the copy service is not configured.",
   background_missing: "The image behind this ad is no longer stored, so it cannot be rewritten. Make it again instead.",
   not_ready: "This ad is still being made.",
+  rate_limited: "Too many rewrites in a minute. Wait a moment and try again.",
 };
 
 /** Rewrites the wording over the same image, or undoes the last rewrite. Spends no credit. */

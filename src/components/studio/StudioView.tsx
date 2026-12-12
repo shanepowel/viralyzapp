@@ -1,19 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ProofTile } from "@/components/studio/AdProof";
 import { ProofDesk } from "@/components/studio/ProofDesk";
 import {
   ANGLE_HINTS,
   ANGLE_LABELS,
+  isOpen,
   ANGLE_ORDER,
   PLACEMENT_LABELS,
   PLACEMENT_ORDER,
   PLACEMENT_RATIO,
   readProof,
   requestFix,
-  toCreativeDTO,
   type AngleId,
   type CreativeDTO,
   type FixAction,
@@ -23,10 +23,11 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { inputClasses } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { useCreativePolling } from "@/components/studio/useCreativePolling";
+import { announceBalance } from "@/components/shell/liveBalance";
 
 type ProductSummary = { id: string; title: string };
 
-const POLL_INTERVAL_MS = 2000;
 
 type ReferenceSummary = {
   id: string;
@@ -129,8 +130,6 @@ export function StudioView({
   const [selectedId, setSelectedId] = useState<string | null>(recent[0]?.id ?? null);
   const [briefOpen, setBriefOpen] = useState(startNew || recent.length === 0 || Boolean(initialReferenceId));
 
-  const pollTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-
   useEffect(() => {
     let cancelled = false;
     async function loadBrand() {
@@ -180,29 +179,14 @@ export function StudioView({
     };
   }, [initialReferenceId]);
 
-  function pollCreative(id: string) {
-    async function tick() {
-      const res = await fetch(`/api/studio/creatives/${id}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      setCreatives((prev) => ({ ...prev, [id]: toCreativeDTO(data.creative) }));
-      if (data.creative.status === "pending" || data.creative.status === "generating") {
-        pollTimers.current[id] = setTimeout(() => void tick(), POLL_INTERVAL_MS);
-      } else {
-        delete pollTimers.current[id];
-      }
-    }
-    void tick();
-  }
+  const { poll: pollCreative, stop: stopPolling, pollError } = useCreativePolling((creative) =>
+    setCreatives((prev) => (creative.id in prev ? { ...prev, [creative.id]: creative } : prev)),
+  );
 
   useEffect(() => {
-    const timers = pollTimers.current;
     for (const c of recent) {
-      if (c.status === "pending" || c.status === "generating") pollCreative(c.id);
+      if (isOpen(c.status)) pollCreative(c.id);
     }
-    return () => {
-      for (const timer of Object.values(timers)) clearTimeout(timer);
-    };
     // Poll the open ads from the server render once. New ones poll themselves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -232,6 +216,7 @@ export function StudioView({
       });
       const data = await res.json();
       if (!res.ok) return { error: describeError(data.error) };
+      announceBalance(data.balance, data.balanceAt);
       return { ids: data.creativeIds as string[] };
     } catch {
       return { error: "Could not start the batch." };
@@ -260,6 +245,7 @@ export function StudioView({
 
     if (made.length > 0) {
       // A new batch replaces what is on the desk; the old ads stay in Creatives.
+      stopPolling(order);
       setOrder(made.map((c) => c.id));
       setCreatives(Object.fromEntries(made.map((c) => [c.id, c])));
       setSelectedId(made[0].id);
@@ -317,6 +303,7 @@ export function StudioView({
   const selected = sheet.find((c) => c.id === selectedId) ?? sheet[0] ?? null;
   const count = angles.length * placements.length;
   const cost = count * creditsPerVariant;
+  const shownError = generateError ?? pollError;
 
   // The contact sheet: one row per angle, one column per placement.
   const rows = ANGLE_ORDER.filter((a) => sheet.some((c) => c.angle === a));
@@ -366,9 +353,9 @@ export function StudioView({
           </Link>
         </Notice>
       ) : null}
-      {generateError ? (
+      {shownError ? (
         <Notice tone="error" className="mb-5">
-          {generateError}
+          {shownError}
         </Notice>
       ) : null}
       {!generationAvailable ? (

@@ -155,7 +155,7 @@ async function lookupClerkIdentity(): Promise<ClerkLookup> {
       cu.fullName?.trim() ||
       [cu.firstName, cu.lastName].filter(Boolean).join(" ").trim() ||
       email.split("@")[0] ||
-      "Creator";
+      "Seller";
     return { clerkUserId: userId, email, name };
   } catch {
     // Swallowing this used to fall through to the cookie session, silently switching
