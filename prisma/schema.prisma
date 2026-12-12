@@ -105,7 +105,7 @@ model PasswordResetToken {
 }
 
 /// Append-only. A user's credit balance is always the sum of their deltas —
-/// never a mutable column. kind: grant | reserve | settle | refund | adjust.
+/// never a mutable column. kind: grant | reserve | settle | refund | adjust | purchase.
 /// refId ties reserve/settle/refund rows to the thing they're for (typically
 /// a Creative id); @@unique([refId, kind]) keeps settle/refund idempotent —
 /// a second attempt collides instead of double-crediting or double-debiting.
@@ -113,7 +113,7 @@ model CreditLedger {
   id        String   @id @default(cuid())
   userId    String
   delta     Int
-  kind      String // grant | reserve | settle | refund | adjust
+  kind      String // grant | reserve | settle | refund | adjust | purchase
   refId     String?
   note      String?
   createdAt DateTime @default(now())

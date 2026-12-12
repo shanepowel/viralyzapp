@@ -140,3 +140,23 @@ export async function balancesFor(userIds: string[]): Promise<Record<string, num
   const byUser = new Map(sums.map((s) => [s.userId, s._sum.delta ?? 0]));
   return Object.fromEntries(userIds.map((id) => [id, byUser.get(id) ?? 0]));
 }
+
+/**
+ * Credits bought through Stripe. `refId` is the Checkout Session id, so the
+ * webhook and the success-page check can both call this and only the first
+ * one adds credits. Returns false when this purchase was already credited.
+ */
+export async function purchase(userId: string, amount: number, refId: string, note: string): Promise<boolean> {
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new Error(`purchase: amount must be a positive integer, got ${amount}`);
+  }
+  try {
+    await prisma.creditLedger.create({
+      data: { userId, delta: amount, kind: "purchase", refId, note },
+    });
+    return true;
+  } catch (err) {
+    if (isUniqueViolation(err)) return false;
+    throw err;
+  }
+}

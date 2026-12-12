@@ -25,6 +25,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/claim-invite",
   "/api/cron/(.*)",
   "/api/webhooks/clerk",
+  "/api/billing/webhook",
   "/api/platforms/oauth/(.*)/callback",
   "/sign-in(.*)",
   "/sign-up(.*)",
@@ -61,6 +62,7 @@ async function legacyMiddleware(req: NextRequest) {
     pathname === "/api/claim-invite" ||
     pathname.startsWith("/api/password-reset") ||
     pathname.startsWith("/api/cron/") ||
+    pathname === "/api/billing/webhook" ||
     pathname.startsWith("/_next/") ||
     pathname.startsWith("/uploads/") ||
     pathname === "/favicon.ico" ||
