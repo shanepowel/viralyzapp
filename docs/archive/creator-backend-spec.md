@@ -1,4 +1,6 @@
-# Backend Spec — Viralyz App
+# Backend Spec — Viralyz App (retired creator product)
+
+> Archived. This describes the earlier creator scoring product (Content, Score, Platform OAuth), which the Seller Creative Studio replaced. It does not match the current code; see `docs/superpowers/` and the README instead.
 
 This covers the data model and API surface implied by the Dashboard + Score Results screens, so the frontend has a real backend to sit on rather than mock data. Adapt names/conventions to Viralyz's existing stack.
 

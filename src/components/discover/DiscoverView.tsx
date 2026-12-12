@@ -8,6 +8,17 @@ import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SAMPLE_REFERENCES } from "@/lib/samples";
 
+const FILTER_DEBOUNCE_MS = 300;
+
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
 type DiscoverReference = {
   id: string;
   source: string;
@@ -103,6 +114,10 @@ export function DiscoverView({
   const [saveError, setSaveError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // Typed filters wait for a pause so each keystroke doesn't fire a request.
+  const debouncedCategory = useDebouncedValue(category, FILTER_DEBOUNCE_MS);
+  const debouncedMinDays = useDebouncedValue(minDaysRunning, FILTER_DEBOUNCE_MS);
+
   useEffect(() => {
     const controller = new AbortController();
     async function run() {
@@ -114,8 +129,8 @@ export function DiscoverView({
           params.set("scope", "mine");
         } else {
           if (source) params.set("source", source);
-          if (category.trim()) params.set("category", category.trim());
-          if (minDaysRunning.trim()) params.set("minDaysRunning", minDaysRunning.trim());
+          if (debouncedCategory.trim()) params.set("category", debouncedCategory.trim());
+          if (debouncedMinDays.trim()) params.set("minDaysRunning", debouncedMinDays.trim());
         }
         if (format === "image" || format === "video") params.set("format", format);
 
@@ -138,7 +153,7 @@ export function DiscoverView({
     }
     void run();
     return () => controller.abort();
-  }, [source, format, category, minDaysRunning, reloadKey]);
+  }, [source, format, debouncedCategory, debouncedMinDays, reloadKey]);
 
   async function saved(res: Response) {
     const data = await res.json().catch(() => ({}));

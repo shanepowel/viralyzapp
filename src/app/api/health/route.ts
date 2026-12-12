@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { hasRedis, hasResend, hasS3, isClerkEnabled, isInviteOnly } from "@/lib/env";
-import { isOAuthConfigured } from "@/lib/oauth";
 import { queueBackend } from "@/lib/queue";
 import { storageBackend } from "@/lib/storage";
 
@@ -16,10 +15,5 @@ export async function GET() {
     clerk: isClerkEnabled(),
     resend: hasResend(),
     inviteOnly: isInviteOnly(),
-    oauth: {
-      tiktok: isOAuthConfigured("tiktok"),
-      instagram: isOAuthConfigured("instagram"),
-      youtube: isOAuthConfigured("youtube"),
-    },
   });
 }

@@ -5,10 +5,10 @@ import { ProofTile } from "@/components/studio/AdProof";
 import { ProofDesk } from "@/components/studio/ProofDesk";
 import {
   ANGLE_LABELS,
+  isOpen,
   PLACEMENT_LABELS,
   readProof,
   requestFix,
-  toCreativeDTO,
   type CreativeDTO,
   type FixAction,
 } from "@/components/studio/proof";
@@ -16,6 +16,8 @@ import { ButtonLink } from "@/components/ui/Button";
 import { inputClasses } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { Segmented } from "@/components/ui/Segmented";
+import { useCreativePolling } from "@/components/studio/useCreativePolling";
+import { announceBalance } from "@/components/shell/liveBalance";
 
 type Filter = "all" | "cleared" | "marked";
 
@@ -23,8 +25,6 @@ function isMarked(c: CreativeDTO): boolean {
   const v = readProof(c).verdict;
   return v === "fix" || v === "blocked" || v === "failed";
 }
-
-const POLL_INTERVAL_MS = 2000;
 
 export function CreativesView({
   initialCreatives,
@@ -63,24 +63,15 @@ export function CreativesView({
   const placementsUsed = Array.from(new Set(creatives.map((c) => c.placement)));
   const open = creatives.find((c) => c.id === openId) ?? null;
 
-  function pollCreative(id: string) {
-    async function tick() {
-      const res = await fetch(`/api/studio/creatives/${id}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      setCreatives((prev) => prev.map((c) => (c.id === id ? toCreativeDTO(data.creative) : c)));
-      if (data.creative.status === "pending" || data.creative.status === "generating") {
-        setTimeout(() => void tick(), POLL_INTERVAL_MS);
-      }
-    }
-    void tick();
-  }
+  const { poll: pollCreative, pollError } = useCreativePolling((creative) =>
+    setCreatives((prev) => prev.map((c) => (c.id === creative.id ? creative : c))),
+  );
+
+  const shownError = error ?? pollError;
 
   useEffect(() => {
     for (const creative of initialCreatives) {
-      if (creative.status === "pending" || creative.status === "generating") {
-        pollCreative(creative.id);
-      }
+      if (isOpen(creative.status)) pollCreative(creative.id);
     }
     // Poll each open creative from the server render. Regenerations poll themselves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,6 +100,7 @@ export function CreativesView({
         );
         return;
       }
+      announceBalance(data.balance);
       const [newId] = data.creativeIds as string[];
       setCreatives((prev) => [
         {
@@ -169,9 +161,9 @@ export function CreativesView({
           Making ads again is switched off for now: the image provider or the copy model is not configured.
         </Notice>
       )}
-      {error && (
+      {shownError && (
         <Notice tone="error" className="mb-5">
-          {error}
+          {shownError}
         </Notice>
       )}
 

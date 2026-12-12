@@ -1,5 +1,7 @@
 /** Feature flags / env helpers for scale + SSO. */
 
+import { configuredSessionSecret, DEFAULT_DEV_SECRET } from "@/lib/session-cookie";
+
 export function appUrl() {
   return (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "");
 }
@@ -75,18 +77,8 @@ export function creditPricePerVariant(): number {
   return price;
 }
 
-const DEFAULT_OAUTH_SECRET = "viralyz-dev-oauth-secret-change-me";
-
-export function oauthSecret() {
-  const secret = process.env.OAUTH_STATE_SECRET?.trim() || process.env.SESSION_SECRET?.trim();
-  if (secret) return secret;
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "OAUTH_STATE_SECRET is not set. Refusing to sign OAuth state with a default secret in production.",
-    );
-  }
-  return DEFAULT_OAUTH_SECRET;
-}
+/** Placeholder values that must never sign anything in production. */
+const PLACEHOLDER_SECRETS = new Set([DEFAULT_DEV_SECRET, "change-me-in-production"]);
 
 /**
  * Fail fast at boot rather than silently signing with a public default.
@@ -98,22 +90,14 @@ export function assertProductionSecrets() {
   const missing: string[] = [];
   const weak: string[] = [];
 
-  const session = process.env.SESSION_SECRET?.trim() || process.env.OAUTH_STATE_SECRET?.trim();
-  const oauth = process.env.OAUTH_STATE_SECRET?.trim() || process.env.SESSION_SECRET?.trim();
+  const session = configuredSessionSecret();
 
-  if (!session) missing.push("SESSION_SECRET");
-  if (!oauth) missing.push("OAUTH_STATE_SECRET");
-
-  for (const [name, value] of [
-    ["SESSION_SECRET", session],
-    ["OAUTH_STATE_SECRET", oauth],
-  ] as const) {
-    if (!value) continue;
-    if (value === DEFAULT_OAUTH_SECRET || value === "change-me-in-production") {
-      weak.push(`${name} is set to a known placeholder`);
-    } else if (value.length < 32) {
-      weak.push(`${name} is shorter than 32 characters`);
-    }
+  if (!session) {
+    missing.push("SESSION_SECRET");
+  } else if (PLACEHOLDER_SECRETS.has(session)) {
+    weak.push("SESSION_SECRET is set to a known placeholder");
+  } else if (session.length < 32) {
+    weak.push("SESSION_SECRET is shorter than 32 characters");
   }
 
   if (missing.length || weak.length) {

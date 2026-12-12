@@ -1,4 +1,5 @@
 import {
+  isOpen,
   PLACEMENT_RATIO,
   readProof,
   safeZonePct,
@@ -26,7 +27,7 @@ export function AdProof({
 }) {
   const layout = creative.checks[0]?.layout;
   const placed = layout ? marks.filter((m) => m.box) : [];
-  const busy = creative.status === "pending" || creative.status === "generating";
+  const busy = isOpen(creative.status);
   const zone = guides ? safeZonePct(creative.placement) : null;
 
   return (

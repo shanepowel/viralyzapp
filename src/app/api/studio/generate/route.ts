@@ -102,5 +102,5 @@ export async function POST(req: Request) {
     }
   }
 
-  return NextResponse.json({ creativeIds });
+  return NextResponse.json({ creativeIds, balance: await balance(auth.session.userId) });
 }
